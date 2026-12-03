@@ -2,7 +2,8 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -26,17 +27,18 @@ jobs:
 
       - name: Sanitize capacitor.config.json appName
         run: |
-          node -e '
-            const fs = require("fs");
-            const path = "capacitor.config.json";
-            if (fs.existsSync(path)) {
-              const cfg = JSON.parse(fs.readFileSync(path, "utf8"));
-              const cleaned = String(cfg.appName || "ScienceApp")
-                .replace(/[^A-Za-z0-9]/g, "") || "ScienceApp";
-              cfg.appName = cleaned;
-              fs.writeFileSync(path, JSON.stringify(cfg, null, 2));
-              console.log("appName:", cfg.appName);
-            }
+          python3 -c '
+          import json, os, re
+          p = "capacitor.config.json"
+          if os.path.exists(p):
+              with open(p, "r", encoding="utf-8") as f:
+                  cfg = json.load(f)
+              raw = str(cfg.get("appName") or "ScienceApp")
+              cleaned = re.sub(r"[^A-Za-z0-9]", "", raw) or "ScienceApp"
+              cfg["appName"] = cleaned
+              with open(p, "w", encoding="utf-8") as f:
+                  json.dump(cfg, f, indent=2)
+              print("appName:", cleaned)
           '
 
       - name: Install dependencies and build web app
@@ -54,26 +56,23 @@ jobs:
 
       - name: Fix duplicate Kotlin stdlib dependencies
         run: |
-          node -e '
-            const fs = require("fs");
-            const targets = ["android/build.gradle", "android/app/build.gradle"];
-            const block = `
+          python3 -c '
+          import os
+          snippet = """
 allprojects {
     configurations.all {
         exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk7"
         exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk8"
     }
 }
-`;
-            for (const p of targets) {
-              if (fs.existsSync(p)) {
-                let c = fs.readFileSync(p, "utf8");
-                if (!c.includes("kotlin-stdlib-jdk7")) {
-                  c += block;
-                  fs.writeFileSync(p, c, "utf8");
-                }
-              }
-            }
+"""
+          for p in ["android/build.gradle", "android/app/build.gradle"]:
+              if os.path.exists(p):
+                  with open(p, "r", encoding="utf-8") as f:
+                      text = f.read()
+                  if "kotlin-stdlib-jdk7" not in text:
+                      with open(p, "w", encoding="utf-8") as f:
+                          f.write(text + snippet)
           '
 
       - name: Build Debug APK
