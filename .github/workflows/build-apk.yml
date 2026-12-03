@@ -24,9 +24,25 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Sanitize capacitor.config.json appName
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = "capacitor.config.json";
+            if (fs.existsSync(path)) {
+              const cfg = JSON.parse(fs.readFileSync(path, "utf8"));
+              const cleaned = String(cfg.appName || "ScienceApp")
+                .replace(/[^A-Za-z0-9]/g, "") || "ScienceApp";
+              cfg.appName = cleaned;
+              fs.writeFileSync(path, JSON.stringify(cfg, null, 2));
+              console.log("appName:", cfg.appName);
+            }
+          '
+
       - name: Install dependencies and build web app
         run: |
           npm install --legacy-peer-deps
+          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           npm run build
 
       - name: Setup Capacitor Android
