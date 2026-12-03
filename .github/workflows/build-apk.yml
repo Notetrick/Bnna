@@ -31,6 +31,32 @@ jobs:
       - name: Prepare Capacitor Android
         run: npx cap add android || true && npx cap sync android
 
+      - name: Fix duplicate Kotlin stdlib dependencies
+        run: |
+          python3 - << 'EOF'
+          import os
+
+          lines = [
+              "",
+              "allprojects {",
+              "    configurations.all {",
+              '        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk7"',
+              '        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk8"',
+              "    }",
+              "}",
+              ""
+          ]
+          snippet = "\n".join(lines)
+
+          for path in ["android/build.gradle", "android/app/build.gradle"]:
+              if os.path.exists(path):
+                  with open(path, "r", encoding="utf-8") as f:
+                      text = f.read()
+                  if "kotlin-stdlib-jdk7" not in text:
+                      with open(path, "w", encoding="utf-8") as f:
+                          f.write(text + snippet)
+          EOF
+
       - name: Build Debug APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
 
